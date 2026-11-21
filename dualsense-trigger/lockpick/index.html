@@ -38,6 +38,8 @@
   details summary { cursor:pointer; }
   details li { margin:4px 0; }
   a { color:var(--gold); }
+  .chip { font-size:30px; min-width:76px; padding:10px 0; background:transparent; color:var(--text); border:2px solid var(--line); transition:background .08s; }
+  .chip.lit { background:var(--gold); color:#1a1408; border-color:var(--gold); }
   /* 警察的手電筒 */
   #beam { position:absolute; inset:0; pointer-events:none; opacity:0; z-index:2;
     background:radial-gradient(circle 140px at var(--bx, 30%) 45%, rgba(255,245,200,.28), rgba(255,245,200,.08) 60%, transparent 70%); }
@@ -108,7 +110,18 @@
       <div class="levels">
         <button data-level="1">第一關：練習鎖<small>按 ✕｜3 根鎖針，沒有時間限制</small></button>
         <button data-level="2">第二關：金庫<small>按 △｜4 根鎖針，限時 90 秒</small></button>
+        <button data-level="3">第三關：訊號鎖（燈號版）<small>按 □｜記住 4 個鍵的訊號，有燈色輔助</small></button>
+        <button data-level="4">第四關：訊號鎖（純震動）<small>按 ○｜只靠震動分辨，沒有燈色</small></button>
       </div>
+    </div>
+
+    <div class="overlay hidden" id="ovMemo">
+      <h2>記住訊號</h2>
+      <p>按下手把上的 □ ○ △ ✕，感受每個鍵各自的訊號。每次開局的對應都會重新洗牌。</p>
+      <div class="row" id="memoKeys"></div>
+      <p id="memoTip"></p>
+      <p>記好了就按 <span class="keys">Options</span> 開始開鎖。開鎖中不能再回頭確認。</p>
+      <button id="btnMemoStart">開始開鎖</button>
     </div>
 
     <div class="overlay hidden" id="ovIntro">
@@ -142,6 +155,7 @@
       <li><span class="keys">✕</span> 頂到位。 <span class="keys">Options</span> 重新開始這把鎖。</li>
       <li>第一關：同一根鎖針失誤 2 次後，位置正確時燈條會變亮。</li>
       <li>第二關：沒有提示。時間越少心跳越快，手把的震動會干擾你感覺扳機。失誤會讓心跳突然加速。</li>
+      <li>第三、四關：開鎖前先記住 □ ○ △ ✕ 各自的訊號（震動節奏）。開鎖中某些鎖針頂到位後，鎖會傳來一個訊號，要按下對應的鍵。第三關另有燈條顏色輔助。</li>
       <li>全部鎖針到位後，把手把往任一方向轉大約 55 度，就能轉開鎖。</li>
       <li><a href="../">手把測試頁</a>可以檢查扳機和震動是否正常。</li>
     </ul>
@@ -299,6 +313,14 @@ const LEVELS = {
                '4 根鎖針，阻力區段更短，扭力範圍更窄，沒有提示。',
                '時間越少，心跳越快。心跳的震動會干擾你感覺扳機。失誤會讓心跳突然加速。'] },
 };
+const SIGNAL_INTRO = ['1. 開鎖前，先按 <span class="keys">□</span> <span class="keys">○</span> <span class="keys">△</span> <span class="keys">✕</span> 感受每個鍵的訊號，並記住。',
+                       '2. 開鎖的方法和前面一樣。但有些鎖針頂到位後，鎖會傳來一個訊號。',
+                       '3. 按下和這個訊號對應的鍵，才能繼續。按錯算失誤。',
+                       '每次開局，鍵和訊號的對應都會重新洗牌。'];
+LEVELS[3] = { name: '第三關：訊號鎖（燈號版）', pins: 4, span: 2, tensionMin: 40, tensionMax: 200, dropMs: 300, hintAfter: 2, time: 0, heartbeat: false,
+              signals: 2, colorHint: true, intro: [...SIGNAL_INTRO, '這一關每種訊號有自己的燈條顏色，可以幫助記憶。'] };
+LEVELS[4] = { name: '第四關：訊號鎖（純震動）', pins: 4, span: 2, tensionMin: 40, tensionMax: 200, dropMs: 300, hintAfter: 2, time: 0, heartbeat: false,
+              signals: 2, colorHint: false, intro: [...SIGNAL_INTRO, '這一關沒有燈色，只能靠震動的節奏分辨。'] };
 let L = LEVELS[1], levelId = 1;
 
 // =====================================================================
@@ -313,6 +335,7 @@ const game = {
   phase: 'connect', pins: [], cur: 0, misses: 0, t0: 0, tEnd: 0,
   lowSince: 0, prevR2: 0, flash: null, gravity0: null, turn: 0,
   bpm: 70, spike: 0, nextBeat: 0, beatAt: 0, nextStep: 0, warned: false, siren: false,
+  signalPins: [], map: [0, 1, 2, 3], target: 0, sigNext: 0,
 };
 window.game = game;   // 方便除錯
 
@@ -324,6 +347,8 @@ function newLock() {
   }
   game.pins = zones.map(z => ({ zone: z, set: false, fails: 0 }));
   Object.assign(game, { cur: 0, misses: 0, t0: 0, tEnd: 0, turn: 0, gravity0: null, spike: 0, nextBeat: 0, beatAt: 0, nextStep: 0, warned: false, siren: false });
+  // 訊號關：隨機挑幾根鎖針，頂到位後鎖會傳來訊號
+  game.signalPins = [...game.pins.keys()].sort(() => Math.random() - 0.5).slice(0, L.signals || 0);
   buildChambers();
 }
 const pinWindow = p => [zoneRaw(p.zone) - 8, zoneRaw(p.zone + L.span) + 5];
@@ -401,7 +426,7 @@ function render(now) {
 }
 
 function say(main, sub = '') { $('#msg').innerHTML = main + (sub ? `<small>${sub}</small>` : ''); }
-function showOverlay(id) { for (const o of ['ovConnect', 'ovSelect', 'ovIntro', 'ovWin', 'ovFail']) $('#' + o).classList.toggle('hidden', o !== id); }
+function showOverlay(id) { for (const o of ['ovConnect', 'ovSelect', 'ovIntro', 'ovMemo', 'ovWin', 'ovFail']) $('#' + o).classList.toggle('hidden', o !== id); }
 
 // ---------- 手把回饋 ----------
 // 震動是多個脈衝疊加：每一幀取目前所有脈衝的最大值
@@ -421,7 +446,7 @@ function updateOutputs(now) {
     const t = tension(), p = game.pins[game.cur];
     if (t === 'ok') r2 = { mode: 'weapon', start: p.zone, end: p.zone + L.span, force: 8 };
     else if (t === 'over') r2 = { mode: 'feedback', start: 0, force: 8 };   // 扭力太大：卡死
-  } else if (!['turn', 'intro'].includes(game.phase)) l2 = null;
+  } else if (!['turn', 'intro', 'signal'].includes(game.phase)) l2 = null;
   // 燈條
   let rgb = [40, 22, 0];
   if (game.phase === 'pick') {
@@ -475,6 +500,8 @@ function selectLevel(id) {
 }
 function toSelect() { game.phase = 'select'; game.siren = false; $('#fx').className = ''; showOverlay('ovSelect'); $('#levelName').textContent = '選擇關卡'; say(''); }
 
+function restart() { if (L.signals) startMemo(); else startPick(); }   // 訊號關要先回到記憶階段（重新洗牌）
+
 function startPick() {
   newLock(); game.phase = 'pick'; showOverlay(null); $('#fx').className = '';
   game.t0 = performance.now();
@@ -482,15 +509,73 @@ function startPick() {
 }
 
 function setPin() {
-  const p = game.pins[game.cur];
-  p.set = true; sfx.set(); pulse(0, 170, 70); flash([0, 255, 90], 250);
+  const i = game.cur;
+  game.pins[i].set = true; sfx.set(); pulse(0, 170, 70); flash([0, 255, 90], 250);
+  if (game.signalPins.includes(i)) startSignal(); else advance();
+}
+
+function advance() {
   game.cur = game.pins.findIndex(q => !q.set);
   if (game.cur === -1) {
     game.cur = game.pins.length - 1;
     game.phase = 'turn'; game.gravity0 = null;
     say('全部鎖針到位！', ds.st.full ? '把手把往任一方向轉大約 55 度' : '按 ✕ 轉開鎖');
   } else {
+    game.phase = 'pick';
     say(`第 ${game.cur} 根到位`, '放開 R2，換下一根。每根鎖針的位置都不同');
+  }
+}
+
+// =====================================================================
+// 訊號記憶（第三、四關）
+// 每個按鍵對應一種震動節奏（第三關再加燈色）。對應每局隨機洗牌。
+// steps: [左馬達, 右馬達, 延遲 ms, 長度 ms]
+// =====================================================================
+const KEYS = [{ id: 'square', sym: '□' }, { id: 'circle', sym: '○' }, { id: 'triangle', sym: '△' }, { id: 'cross', sym: '✕' }];
+const SIGNALS = [
+  { rgb: [255, 40, 40],  steps: [[0, 220, 0, 80], [0, 220, 180, 80]] },                              // 短短（右馬達，輕）
+  { rgb: [40, 110, 255], steps: [[230, 0, 0, 650]] },                                                // 長（左馬達，重）
+  { rgb: [60, 255, 90],  steps: [[0, 200, 0, 70], [230, 0, 160, 400], [0, 200, 640, 70]] },          // 短長短
+  { rgb: [200, 60, 255], steps: [[255, 255, 0, 70], [255, 255, 150, 70], [255, 255, 300, 70]] },     // 三連震（雙馬達）
+];
+
+function playSignal(i, color) {
+  const s = SIGNALS[i];
+  let total = 0;
+  for (const [l, r, d, ms] of s.steps) { pulse(l, r, ms, d); total = Math.max(total, d + ms); }
+  if (color) flash(s.rgb, total + 80);
+  return total;
+}
+
+function startMemo() {
+  game.map = [0, 1, 2, 3].sort(() => Math.random() - 0.5);   // map[第幾個鍵] = 訊號編號
+  game.phase = 'memo';
+  const box = $('#memoKeys'); box.innerHTML = '';
+  KEYS.forEach((k, i) => { const c = document.createElement('button'); c.className = 'chip'; c.textContent = k.sym; c.onclick = () => { audio(); memoPress(i); }; box.append(c); });
+  $('#memoTip').textContent = L.colorHint ? '這一關每種訊號有自己的燈條顏色。' : '這一關只有震動，沒有燈色。';
+  showOverlay('ovMemo'); say('');
+}
+
+function memoPress(i) {
+  playSignal(game.map[i], L.colorHint);
+  const c = $('#memoKeys').children[i]; c.classList.add('lit'); setTimeout(() => c.classList.remove('lit'), 250);
+}
+
+function startSignal() {
+  game.phase = 'signal'; game.lowSince = 0;
+  game.target = Math.floor(Math.random() * 4);   // 這次要按的鍵（第幾個）
+  game.sigNext = performance.now() + 500;
+  say('鎖裡傳來一個訊號……', '按下和它對應的鍵');
+}
+
+function answerSignal(k) {
+  if (k === game.target) {
+    sfx.set(); pulse(0, 170, 70); flash([0, 255, 90], 250);
+    advance();
+  } else {
+    game.misses++; sfx.fail(); pulse(200, 0, 160); flash([255, 30, 0], 300);
+    say('不是這個訊號', '再回想一下，訊號會再傳一次');
+    game.sigNext = performance.now() + 1200;
   }
 }
 
@@ -512,10 +597,16 @@ function dropPins() {
 
 function handlePress(b) {
   const st = ds.st;
-  if (game.phase === 'select') { if (b === 'cross') selectLevel(1); if (b === 'triangle') selectLevel(2); return; }
-  if (game.phase === 'intro') { if (b === 'cross') startPick(); if (b === 'circle') toSelect(); return; }
-  if (game.phase === 'win' || game.phase === 'fail') { if (b === 'cross') startPick(); if (b === 'circle') toSelect(); return; }
-  if (b === 'options' && ['pick', 'turn'].includes(game.phase)) { startPick(); return; }
+  if (game.phase === 'select') { const n = { cross: 1, triangle: 2, square: 3, circle: 4 }[b]; if (n) selectLevel(n); return; }
+  if (game.phase === 'intro') { if (b === 'cross') restart(); if (b === 'circle') toSelect(); return; }
+  if (game.phase === 'win' || game.phase === 'fail') { if (b === 'cross') restart(); if (b === 'circle') toSelect(); return; }
+  if (game.phase === 'memo') {
+    const k = KEYS.findIndex(x => x.id === b);
+    if (k >= 0) memoPress(k); else if (b === 'options') startPick();
+    return;
+  }
+  if (b === 'options' && ['pick', 'turn', 'signal'].includes(game.phase)) { restart(); return; }
+  if (game.phase === 'signal') { const k = KEYS.findIndex(x => x.id === b); if (k >= 0) answerSignal(k); return; }
   if (b !== 'cross') return;
   if (game.phase === 'pick') {
     const t = tension(), [lo, hi] = pinWindow(game.pins[game.cur]);
@@ -537,6 +628,10 @@ function tick(now) {
     const hi = zoneRaw(game.pins[game.cur].zone + L.span);
     if (tension() === 'ok' && game.prevR2 < hi && st.r2 >= hi + 4) sfx.snap();
     game.prevR2 = st.r2;
+  }
+
+  if (game.phase === 'signal' && now >= game.sigNext) {
+    game.sigNext = now + playSignal(game.map[game.target], L.colorHint) + 2200;   // 沒按就重複傳送
   }
 
   if (game.phase === 'turn' && st.full) {
@@ -611,6 +706,7 @@ async function tryConnect(interactive) {
 }
 $('#btnConnect').onclick = () => { audio(); tryConnect(true); };
 document.querySelectorAll('[data-level]').forEach(b => b.onclick = () => { audio(); selectLevel(+b.dataset.level); });
+$('#btnMemoStart').onclick = () => { audio(); startPick(); };
 ds.onDisconnect = () => { game.phase = 'connect'; game.siren = false; showOverlay('ovConnect'); $('#connErr').textContent = '手把已中斷連接'; };
 if (navigator.hid) tryConnect(false); else $('#connErr').textContent = '這個瀏覽器不支援 WebHID。請用電腦版 Chrome 或 Edge。';
 newLock();
