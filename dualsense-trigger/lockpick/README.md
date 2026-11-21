@@ -2,9 +2,32 @@
 
 靠 DualSense 手把的手感開鎖的遊戲。鎖針的位置畫面上看不到，只能用扳機摸出來。
 
-- 網址：https://glauwsx.github.io/web-game/dualsense-trigger/lockpick/
 - 需要：PS5 DualSense 手把、電腦版 Chrome 或 Edge（WebHID）
 - 舊網址 `/web-game/lockpick/` 會自動轉到新位置
+
+## 檔案結構
+
+不需要打包工具，用瀏覽器原生的 ES modules。要在本機開，必須透過本機伺服器（直接雙擊 `index.html` 會因為 modules 而載入失敗；WebHID 本來也只能在 localhost 或 https 使用）。
+
+| 檔案 | 內容 |
+|---|---|
+| `index.html` | 只放畫面結構 |
+| `style.css` | 樣式 |
+| `js/main.js` | 進入點：連線、主迴圈、按鈕 |
+| `js/dualsense.js` | DualSense 手把驅動（WebHID 讀取、扳機／震動／燈光輸出） |
+| `js/audio.js` | 音效（程式合成） |
+| `js/levels.js` | 關卡設定。**新增關卡從這裡開始** |
+| `js/state.js` | 共用狀態（`game`、目前關卡 `L`、`say`、`showOverlay` 等） |
+| `js/game.js` | 遊戲流程：開鎖、心跳、被抓、按鍵處理 |
+| `js/feedback.js` | 手把回饋：扳機阻力、燈條、震動 |
+| `js/render.js` | 畫面繪製（SVG 和 HUD） |
+| `js/signals.js` | 訊號記憶（第三、四關） |
+
+在專案資料夾（`projects/web-game`）啟動本機伺服器，再開 `http://localhost:8765/dualsense-trigger/lockpick/`：
+
+```bash
+python3 -m http.server 8765
+```
 
 ## 目前的關卡
 
