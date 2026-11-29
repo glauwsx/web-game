@@ -1,12 +1,12 @@
 """本機開發用伺服器：不讓瀏覽器快取（改完程式碼重新整理就生效），並把頁面回報的錯誤印在終端機。
 
-用法：uv run --no-project serve.py   （預設 port 8765）
+用法：uv run --no-project serve.py   （預設 port 8766）
 """
 import http.server
 import sys
 from datetime import datetime
 
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
+PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8766
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -26,8 +26,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
 
     def log_message(self, fmt, *args):
-        # 只印 JS/HTML 的請求，方便看瀏覽器到底拿了哪些檔案
-        if args and any(ext in str(args[0]) for ext in ('.js', '.html', ' / ', '/ HTTP')):
+        # 每個請求都印（/__log 本身除外），方便看瀏覽器到底有沒有連進來、拿了哪些檔案
+        if args and '/__log' not in str(args[0]):
             print(f'[{datetime.now():%H:%M:%S}] {args[0]} → {args[1]}', flush=True)
 
 
