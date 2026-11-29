@@ -5,7 +5,7 @@ import { zoneRaw } from './dualsense.js';
 import { audio, sfx } from './audio.js';
 import { pulse, flash, tension } from './feedback.js';
 import { buildChambers } from './render.js';
-import { KEYS, startMemo, memoPress, startSignal, answerSignal } from './signals.js';
+import { KEYS, startMemo, memoPress, startSignal, answerSignal, playSignal } from './signals.js';
 
 export function newLock() {
   const zones = [];

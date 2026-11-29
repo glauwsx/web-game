@@ -1,7 +1,7 @@
 // 訊號記憶（第三、四關）
 import { $, L, game, say, showOverlay } from './state.js';
 import { pulse, flash } from './feedback.js';
-import { sfx } from './audio.js';
+import { audio, sfx } from './audio.js';
 
 export const KEYS = [{ id: 'square', sym: '□' }, { id: 'circle', sym: '○' }, { id: 'triangle', sym: '△' }, { id: 'cross', sym: '✕' }];
 const SIGNALS = [
