@@ -7,6 +7,16 @@ import { newLock, selectLevel, toSelect, startPick, tick } from './game.js';
 
 window.game = game;   // 方便除錯
 
+// 本機開發時，把 JS 錯誤和階段變化送回 serve.py 印在終端機（公開網址上不會送）
+if (['localhost', '127.0.0.1'].includes(location.hostname)) {
+  const report = m => fetch('/__log', { method: 'POST', body: m }).catch(() => {});
+  window.addEventListener('error', e => report(`錯誤 ${e.message} @ ${e.filename?.split('/').pop()}:${e.lineno}`));
+  window.addEventListener('unhandledrejection', e => report(`錯誤 ${e.reason}`));
+  let last = '';
+  setInterval(() => { if (game.phase !== last) { last = game.phase; report(`階段 → ${last}`); } }, 200);
+  report('頁面載入');
+}
+
 function loop(now) {
   if (ds.dev) { tick(now); updateOutputs(now); }
   render(now);
