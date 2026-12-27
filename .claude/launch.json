@@ -4,8 +4,8 @@
     {
       "name": "web-game",
       "runtimeExecutable": "uv",
-      "runtimeArgs": ["run", "--no-project", "serve.py", "8765"],
-      "port": 8765
+      "runtimeArgs": ["run", "--no-project", "serve.py", "8766"],
+      "port": 8766
     }
   ]
 }
